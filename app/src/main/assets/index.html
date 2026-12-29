@@ -563,7 +563,14 @@ const DUAL_TH=10;
 const PALM_TH=[0,30,45,65];// contact size (px) that counts as a hand: off, high, medium, low sensitivity
 const palmLvl=2;// wiping with the palm or the back of the hand always erases
 const contact=e=>Math.max(e.width||0,e.height||0);
-const isPalm=e=>palmLvl>0&&e.pointerType==='touch'&&contact(e)>=PALM_TH[palmLvl]; // contact size (px) above which the thick end is assumed
+// every screen reports finger size differently (big panels report big fingers), so learn this screen's normal finger size
+let TSZ=[];try{TSZ=JSON.parse(localStorage.getItem('bs-tsz')||'[]').filter(n=>n>0).slice(-40)}catch(e){}
+let palmOff=false,tszSave=0;
+function noteTouch(e){if(e.pointerType!=='touch')return;const c=contact(e);if(!(c>0))return;TSZ.push(c);if(TSZ.length>40)TSZ.shift();
+ if(TSZ.length>=8){palmOff=Math.max.apply(null,TSZ)-Math.min.apply(null,TSZ)<2}
+ clearTimeout(tszSave);tszSave=setTimeout(()=>{try{localStorage.setItem('bs-tsz',JSON.stringify(TSZ))}catch(e){}},1500)}
+function fingerSize(){if(TSZ.length<5)return 40;const a=TSZ.slice().sort((x,y)=>x-y);return a[Math.floor(a.length*.4)]}
+const isPalm=e=>palmLvl>0&&!palmOff&&e.pointerType==='touch'&&contact(e)>=Math.max(PALM_TH[palmLvl],fingerSize()*2.3);
 let pages=[{bg:'white',items:[],redo:[]}],cur=0;
 try{const s=JSON.parse(localStorage.getItem('sabboura')||'null');if(s&&s.pages)pages=s.pages,cur=Math.min(s.cur|0,pages.length-1)}catch(e){}
 for(const p of pages)if(p.doc){p.items=p.items||[];p.items.unshift({t:'pdf',id:p.doc.id,x:p.doc.x,y:p.doc.y,w2:p.doc.w,h2:p.doc.h});delete p.doc}
@@ -840,6 +847,7 @@ function drawLive(){lx.clearRect(0,0,W,H);for(const it of act.values()){
 function pos(e){const r=live.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
 
 live.addEventListener('pointerdown',e=>{
+ noteTouch(e);
  if($('txt').style.display==='block'){finishText();return}
  const [x,y]=pos(e);
  if(!MAN&&!isPalm(e)&&st.tool!=='eraser'){const lh=liveHit(x,y);if(lh&&(st.tool!=='hand'||lh.h.k==='sw'||lh.h.k==='mix')){e.preventDefault();liveTap(lh,e.clientX,e.clientY);return}}
@@ -1217,7 +1225,7 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-const AVIX_BUILD='29-12-2026 17:30';
+const AVIX_BUILD='29-12-2026 17:45';
 function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
 function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
@@ -1280,7 +1288,7 @@ async function renderPdfPage(i,targetW,fitW,fitH){
  const MAXP=16000000,MAXD=8000,a0=v1.width*v1.height*sc*sc;
  if(a0>MAXP)sc*=Math.sqrt(MAXP/a0);if(v1.width*sc>MAXD)sc=MAXD/v1.width;if(v1.height*sc>MAXD)sc=MAXD/v1.height;
  const vp=pg.getViewport({scale:sc}),c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
- const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);
+ const cx=c.getContext('2d',{willReadFrequently:true})||c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);
  await pg.render({canvasContext:cx,viewport:vp}).promise;c.ratio=v1.width/v1.height;return c;
 }
 function pdfCount(){const n=pdfSel.size;$('pdfn').textContent=n?`مختار ${n} صفحة`:'ما اخترتش صفحات';$('pdfHere').disabled=$('pdfNew').disabled=!n}
