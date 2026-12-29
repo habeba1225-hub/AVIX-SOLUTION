@@ -1217,7 +1217,7 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-const AVIX_BUILD='29-12-2026 15:30';
+const AVIX_BUILD='29-12-2026 17:30';
 function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
 function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
@@ -1275,7 +1275,10 @@ async function importPdf(f){
 }
 async function renderPdfPage(i,targetW,fitW,fitH){
  const pg=await PDFD.getPage(i),v1=pg.getViewport({scale:1});
- const sc=targetW?targetW/v1.width:Math.min(fitW/v1.width,fitH/v1.height)*Math.min(2,Math.max(1,dpr));
+ let sc=targetW?targetW/v1.width:Math.min(fitW/v1.width,fitH/v1.height)*Math.min(2,Math.max(1,dpr));
+ // big screens (4K) can ask for a page bigger than the browser can draw, which comes out blank white: keep it within safe limits
+ const MAXP=16000000,MAXD=8000,a0=v1.width*v1.height*sc*sc;
+ if(a0>MAXP)sc*=Math.sqrt(MAXP/a0);if(v1.width*sc>MAXD)sc=MAXD/v1.width;if(v1.height*sc>MAXD)sc=MAXD/v1.height;
  const vp=pg.getViewport({scale:sc}),c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
  const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);
  await pg.render({canvasContext:cx,viewport:vp}).promise;c.ratio=v1.width/v1.height;return c;
