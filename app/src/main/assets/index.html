@@ -530,7 +530,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
  <div class="acts"><button id="vlReplay">إعادة التجربة</button><button id="vlPause">إيقاف</button><button id="vlPut">حط على السبورة</button></div>
 </div>
 <div id="vk" role="group" aria-label="كيبورد" data-nt></div>
-<div id="exitq" class="dlg" role="dialog"><div>عاوز تقفل البرنامج؟<br><small>شغلك محفوظ، وهتلاقيه لما تفتحه تاني.</small><br><button class="y" id="exitYes">أيوه، اقفل</button><button id="exitNo">لأ، كمّل</button></div></div>
+<div id="exitq" class="dlg" role="dialog"><div>عاوز تقفل البرنامج؟<br><small>شغلك محفوظ، وهتلاقيه لما تفتحه تاني.</small><br><button class="y" id="exitYes">أيوه، اقفل</button><button id="exitNo">لأ، كمّل</button><br><small id="verTxt" dir="ltr" style="opacity:.6"></small></div></div>
 <div id="confirm" role="dialog"><div>مسح كل ما في الصفحة؟<br><button class="y" id="cy">نعم، امسح</button><button id="cn">إلغاء</button></div></div>
 
 <script>
@@ -1217,7 +1217,9 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,70)+')'}
+const AVIX_BUILD='29-12-2026 15:30';
+function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
+function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
 // open a PDF: on the Android app use Android's own PDF reader first (works on every screen), else the built-in reader
 function ab64(ab){const u=new Uint8Array(ab);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
@@ -2399,6 +2401,7 @@ function dragInit(){
  dragOut($('rxEq').parentNode,'#rxEq',eqDrop(()=>labLast?chemFmt(labLast.eq):''),()=>labLast?chemFmt(labLast.eq):'');
 }
 dragInit();
+try{$('verTxt').textContent='Avix Solution · '+AVIX_BUILD+' · '+brVer()}catch(e){}
 
 // ---------- open files straight from a USB stick (Android app) ----------
 {const A=window.AndroidBridge;
