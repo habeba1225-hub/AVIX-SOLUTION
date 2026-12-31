@@ -51,6 +51,8 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #subg button i{width:22px;height:22px;border-radius:50%;border:2px solid #e2e8f0}#subg button b{font:800 17px Arial}#subg button small{font-size:11px;color:#94a3b8;line-height:1.2;text-align:center}
 #cvEls .mt{min-width:40px;min-height:36px;padding:0 6px;border-radius:9px;background:#334155;color:#e2e8f0;font-weight:800}#cvEls .mt.on{background:#ca8a04;color:#111}
 #usbList{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}#usbList button{display:flex;align-items:center;gap:10px;min-height:54px;padding:0 14px;border-radius:12px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font:700 18px Cairo,Arial;text-align:start}#usbList button small{margin-inline-start:auto;color:#94a3b8;font-size:13px}#usbPath{color:#94a3b8;font-size:13px;margin:6px 0;word-break:break-all}
+#diagDlg{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:95}#diagDlg>div{background:#1e293b;color:#f8fafc;border-radius:18px;padding:18px;width:min(900px,94vw);font:700 18px Cairo,Tahoma,sans-serif;display:flex;flex-direction:column;gap:10px}#diagDlg button{min-height:52px;border:0;border-radius:12px;background:#0284c7;color:#fff;font:800 18px Cairo,Tahoma,sans-serif}
+#diagDlg pre{white-space:pre-wrap;text-align:start;font:600 15px/1.5 Consolas,monospace;background:#0b1120;color:#e2e8f0;padding:12px;border-radius:10px;max-height:60vh;overflow:auto;direction:ltr;unicode-bidi:plaintext}
 </style>
 </head>
 <body>
@@ -395,6 +397,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
  <div class="tb" data-t="u"><div id="usbPath" dir="ltr"></div><div id="usbList"></div><p class="hint">بيظهر هنا ملفات PDF والصور. لو الفلاشة مش ظاهرة، شيلها وركّبها تاني ودوس "تحديث". أول مرة ممكن الشاشة تسألك تسمح للبرنامج يقرا الملفات: اسمح.</p>
  <div class="acts"><button id="usbUp">⬆ رجوع</button><button id="usbRoot">كل الأماكن</button><button id="usbRef">تحديث</button></div></div>
 </div>
+<div id="diagDlg" class="dlg" role="dialog" aria-label="تشخيص PDF"><div><b>صفحة الـ PDF طلعت بيضا. صوّر الشاشة دي وابعتها لـ Claude:</b><pre id="diagTxt" dir="auto"></pre><button id="diagOk">تمام</button></div></div>
 <div id="lvPop" role="dialog" aria-label="تحكم في الدائرة"></div>
 <nav id="bar" aria-label="أدوات السبورة">
   <div class="row">
@@ -1225,7 +1228,7 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-const AVIX_BUILD='29-12-2026 17:45';
+const AVIX_BUILD='31-12-2026 14:30';
 function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
 function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
@@ -1278,8 +1281,33 @@ async function importPdf(f){
   $('pdfg').innerHTML=Array.from({length:n},(_,i)=>`<button data-pi="${i+1}" aria-label="صفحة ${i+1}"><img alt=""><span>${i+1}</span></button>`).join('');
   busy(false);$('pdfp').style.display='grid';pdfCount();
   const btns=$('pdfg').querySelectorAll('button');
-  for(let i=1;i<=n;i++){if(!PDFD)return;const c=await renderPdfPage(i,150*Math.max(1,dpr));const im=btns[i-1]&&btns[i-1].querySelector('img');if(im)im.src=c.toDataURL('image/jpeg',.75)}
+  for(let i=1;i<=n;i++){if(!PDFD)return;const c=await renderPdfPage(i,150*Math.max(1,dpr));const im=btns[i-1]&&btns[i-1].querySelector('img');if(im)im.src=c.toDataURL('image/jpeg',.75);
+   if(i===1&&inkShare(c)<.0005)pdfDiag(1)}
  }catch(e){busy(false);toast(pdfErr(e),7000)}
+}
+// how much of a canvas is not white (0..1)
+function inkShare(c){try{const t=document.createElement('canvas');t.width=60;t.height=80;const x=t.getContext('2d');x.drawImage(c,0,0,60,80);const d=x.getImageData(0,0,60,80).data;let k=0;for(let i=0;i<d.length;i+=4)if(d[i]<235||d[i+1]<235||d[i+2]<235)k++;return k/(60*80)}catch(e){return -1}}
+// a blank PDF page: check step by step where it goes wrong and show it on screen
+let diagShown=false;
+async function pdfDiag(pi){
+ if(diagShown||!PDFD)return;diagShown=true;const L=[];const add=(k,v)=>L.push(k+': '+v);
+ add('الإصدار',AVIX_BUILD);add('المتصفح',navigator.userAgent.replace(/^Mozilla\/5\.0 /,'').slice(0,160));
+ add('القارئ',PDFD.native?'Android':'pdf.js '+((window.pdfjsLib&&pdfjsLib.version)||'?'));
+ add('الشاشة',innerWidth+'×'+innerHeight+' dpr '+(devicePixelRatio||1));
+ try{const t=document.createElement('canvas');t.width=t.height=8;const x=t.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,8,8);const d=x.getImageData(4,4,1,1).data;add('قراءة الرسم',d[0]+','+d[1]+','+d[2]);
+  const u=t.toDataURL();add('حفظ الرسم',u.length>60?'تمام ('+u.length+')':'فاضي')}catch(e){add('قراءة الرسم','غلط '+e.message)}
+ try{const g=document.createElement('canvas').getContext('webgl');const ex=g&&g.getExtension('WEBGL_debug_renderer_info');add('كارت الشاشة',ex?g.getParameter(ex.UNMASKED_RENDERER_WEBGL).slice(0,80):'?')}catch(e){}
+ add('getTransform',CanvasRenderingContext2D.prototype.getTransform?'موجود':'ناقص');
+ const logs=[],ow=console.warn,ol=console.log,oe=console.error;const cap=f=>function(){try{logs.push(Array.prototype.join.call(arguments,' ').slice(0,120))}catch(e){}return f.apply(console,arguments)};
+ console.warn=cap(ow);console.log=cap(ol);console.error=cap(oe);
+ try{const pg=await PDFD.getPage(pi);const v=pg.getViewport({scale:1});add('حجم الصفحة',Math.round(v.width)+'×'+Math.round(v.height));
+  if(pg.getOperatorList){const ol2=await pg.getOperatorList();add('أوامر الرسم',ol2.fnArray.length)}
+  if(pg.getTextContent){const tc=await pg.getTextContent();add('كلام في الصفحة',tc.items.length+' جزء: '+tc.items.slice(0,4).map(o=>o.str).join(' ').slice(0,60))}
+  const c=await renderPdfPage(pi,300);add('الرسم',c.width+'×'+c.height+' والمرسوم '+(inkShare(c)*100).toFixed(2)+'%');
+ }catch(e){add('غلط',String(e&&e.message||e).slice(0,140))}
+ console.warn=ow;console.log=ol;console.error=oe;
+ logs.slice(-6).forEach((m,i)=>add('رسالة '+(i+1),m));
+ $('diagTxt').textContent=L.join('\n');$('diagDlg').style.display='flex';
 }
 async function renderPdfPage(i,targetW,fitW,fitH){
  const pg=await PDFD.getPage(i),v1=pg.getViewport({scale:1});
@@ -2412,6 +2440,7 @@ function dragInit(){
  dragOut($('rxEq').parentNode,'#rxEq',eqDrop(()=>labLast?chemFmt(labLast.eq):''),()=>labLast?chemFmt(labLast.eq):'');
 }
 dragInit();
+$('diagOk').onclick=()=>{$('diagDlg').style.display='none'};
 try{$('verTxt').textContent='Avix Solution · '+AVIX_BUILD+' · '+brVer()}catch(e){}
 
 // ---------- open files straight from a USB stick (Android app) ----------
