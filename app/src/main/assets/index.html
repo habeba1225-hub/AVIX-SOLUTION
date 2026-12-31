@@ -878,7 +878,23 @@ live.addEventListener('pointerdown',e=>{
  if(t!=='ocr'){const z=zoneAt(P(),x,y);if(z!=null)it.z=z}
  act.set(e.pointerId,it);ZP=P();
  if(it.p)drawItem(ix,it);
+ if(e.pointerType==='touch'){TP.set(e.pointerId,[x,y]);handCheck()}
 });
+// a hand on the screen often arrives as 3+ touches close together: turn them into one big eraser
+const TP=new Map();
+function handCheck(){
+ if(TP.size<3||MAN)return;const pts=[...TP.values()];
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);
+ if(w>Math.max(420,innerWidth*.22)||h>Math.max(420,innerHeight*.3))return;
+ const ids=[...TP.keys()].filter(id=>act.has(id));if(!ids.length)return;
+ const lead=act.get(ids[0]);if(!lead||!lead.p)return;
+ if(lead.t!=='eraser'||!lead.palm){const cx=xs.reduce((a,b)=>a+b)/xs.length,cy=ys.reduce((a,b)=>a+b)/ys.length;
+  lead.t='eraser';lead.palm=1;lead.hand=1;lead.p=[cx,cy];lead.ts=[0];lead.lx=cx;lead.ly=cy}
+ lead.w=Math.max(lead.w||0,90,Math.max(w,h)*1.15);
+ ids.slice(1).forEach(id=>{const o=act.get(id);if(o&&o.p){act.delete(id);HIGN.add(id)}});
+ redraw();drawLive();
+}
+const HIGN=new Set();
 live.addEventListener('pointermove',e=>{
  if(MAN&&MAN.pts.has(e.pointerId)){const [x,y]=pos(e);manMove(e.pointerId,x,y);return}
  {const gd=geoDrag.get(e.pointerId);if(gd){const [x,y]=pos(e),g=gd.g;
@@ -887,11 +903,23 @@ live.addEventListener('pointermove',e=>{
   else if(gd.mode==='mark'){const [ax,ay]=geoLocal(g,x,y);g.ang=Math.max(0,Math.min(180,((Math.atan2(ay-g.y,ax-g.x)-Math.PI)*180/Math.PI+720)%360))}
   drawLive();return}}
  if(selDrag&&selDrag.id===e.pointerId){selMove(e);return}
+ if(e.pointerType==='touch'&&TP.has(e.pointerId)){const q=pos(e);TP.set(e.pointerId,q);if(!HIGN.has(e.pointerId)&&TP.size>=3)handCheck()}
+ if(HIGN.has(e.pointerId))return;
  const it=act.get(e.pointerId);if(!it)return;
  if(it.p&&!it.palm&&(it.t==='pen'||it.t==='hl'||it.t==='cal')&&it.p.length<=24&&isPalm(e)){const [x0,y0]=pos(e);it.t='eraser';it.palm=1;it.p=[x0,y0];it.ts=[0];it.w=Math.max(70,contact(e)*1.4);ZP=P();redraw()}
  if(it.palm){it.w=Math.max(it.w,contact(e)*1.4);const [x1,y1]=pos(e);it.lx=x1;it.ly=y1}
- const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
- if(it.p){
+ const evs=it.hand?[null]:(e.getCoalescedEvents?e.getCoalescedEvents():[e]);
+ let hc=null;if(it.hand){const pts=[...TP.values()];hc=[pts.reduce((a,p)=>a+p[0],0)/pts.length,pts.reduce((a,p)=>a+p[1],0)/pts.length];it.lx=hc[0];it.ly=hc[1]}
+ if(it.p&&(it.t==='pen'||it.t==='eraser')){
+  // one path for all the points of this move: smoother and much lighter on big screens
+  ix.save();ix.lineCap='round';ix.lineJoin='round';ix.lineWidth=it.w;ix.strokeStyle=it.c;
+  if(it.t==='eraser'){ix.globalCompositeOperation='destination-out';ix.strokeStyle='#000'}
+  if(it.z!=null){const zr=zoneRects(P())[it.z];if(zr){ix.beginPath();ix.rect(zr.x,zr.y,zr.w,zr.h);ix.clip()}}
+  const n=it.p.length,tnow=Math.round(performance.now()-it.t0);ix.beginPath();ix.moveTo(it.p[n-2],it.p[n-1]);
+  for(const ev of evs){let [x,y]=ev?pos(ev):hc;if(it.snapR)[x,y]=snapPoint(it,x,y);ix.lineTo(x,y);it.p.push(x,y);it.ts&&it.ts.push(tnow)}
+  ix.stroke();ix.restore();
+  if(it.palm)drawLive();
+ }else if(it.p){
   for(const ev of evs){let [x,y]=pos(ev);if(it.snapR)[x,y]=snapPoint(it,x,y);const n=it.p.length;
    ix.save();ix.lineCap='round';ix.lineJoin='round';ix.lineWidth=it.w;ix.strokeStyle=it.c;
    if(it.t==='eraser'){ix.globalCompositeOperation='destination-out';ix.strokeStyle='#000'}
@@ -910,6 +938,7 @@ live.addEventListener('pointermove',e=>{
 });
 let smartT=0;
 function end(e){
+ if(e.pointerType==='touch'){TP.delete(e.pointerId);if(HIGN.delete(e.pointerId))return}
  if(MAN&&MAN.pts.has(e.pointerId)){manEnd(e.pointerId);return}
  if(geoDrag.has(e.pointerId)){geoDrag.delete(e.pointerId);return}
  if(act.get(e.pointerId)&&act.get(e.pointerId).smart){clearTimeout(smartT);smartT=setTimeout(runSmart,1300)}
@@ -1278,7 +1307,7 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-const AVIX_BUILD='31-12-2026 15:10';
+const AVIX_BUILD='31-12-2026 15:30';
 function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
 function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
