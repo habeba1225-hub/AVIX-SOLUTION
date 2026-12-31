@@ -56,6 +56,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 </style>
 </head>
 <body>
+<div id="splash" style="position:fixed;inset:0;z-index:999;background:#0f172a;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:700 28px Arial,sans-serif"><div style="font-size:44px;letter-spacing:1px">Avix Solution</div><div style="font-size:20px;opacity:.7">جاري التشغيل…</div></div>
 <style>
 #stage{position:fixed;inset:0 0 76px 0}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -957,7 +958,9 @@ $('addp').addEventListener('change',e=>{if(e.target.name==='where')$('addp').dat
 // full screen: the first touch hides the browser's address bar; the button turns it off and on
 let autoFull=true;
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
-function goFull(){const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f||fsEl())return;try{const r=f.call(d,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+// the window already covers the whole screen (started full screen): asking again would only show the browser's "Press Esc" message
+const fillsScreen=()=>innerWidth>=screen.width-4&&innerHeight>=screen.height-4;
+function goFull(){const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f||fsEl()||fillsScreen())return;try{const r=f.call(d,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 function exitFull(){const f=document.exitFullscreen||document.webkitExitFullscreen;try{const r=f&&f.call(document);if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 // only from the board itself: a fullscreen request uses up the tap, which would block the file picker
 addEventListener('pointerdown',e=>{if(autoFull&&!window.AndroidBridge&&window.top===window&&e.target.closest&&e.target.closest('#stage'))goFull()},true);
@@ -1275,7 +1278,7 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-const AVIX_BUILD='31-12-2026 14:45';
+const AVIX_BUILD='31-12-2026 15:10';
 function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
 function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
@@ -2487,6 +2490,7 @@ function dragInit(){
  dragOut($('rxEq').parentNode,'#rxEq',eqDrop(()=>labLast?chemFmt(labLast.eq):''),()=>labLast?chemFmt(labLast.eq):'');
 }
 dragInit();
+try{const sp=$('splash');sp.style.transition='opacity .25s';sp.style.opacity='0';setTimeout(()=>sp.remove(),300)}catch(e){}
 $('diagOk').onclick=()=>{$('diagDlg').style.display='none'};
 try{$('verTxt').textContent='Avix Solution · '+AVIX_BUILD+' · '+brVer()}catch(e){}
 
