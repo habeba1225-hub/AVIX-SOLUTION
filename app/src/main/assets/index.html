@@ -1195,6 +1195,53 @@ function pdfPolyfills(){
   M.prototype.transformPoint=function(p){p=p||{};var x=p.x||0,y=p.y||0;return{x:this.a*x+this.c*y+this.e,y:this.b*x+this.d*y+this.f,z:0,w:1}};
   M.fromMatrix=function(o){return new M([o.a,o.b,o.c,o.d,o.e,o.f])};
   G.DOMMatrix=M;if(!G.DOMMatrixReadOnly)G.DOMMatrixReadOnly=M}
+ // newer features that pdf.js uses (missing before Chrome/Edge ~125)
+ var AP=ArrayBuffer.prototype;
+ var abCopy=function(n){n=n===undefined?this.byteLength:n;var r=new ArrayBuffer(n);new Uint8Array(r).set(new Uint8Array(this,0,Math.min(n,this.byteLength)));return r};
+ def(AP,'transferToFixedLength',abCopy);def(AP,'transfer',abCopy);
+ if(!('detached' in AP))try{Object.defineProperty(AP,'detached',{get:function(){return false},configurable:true})}catch(e){}
+ var rsVals=function(){var r=this.getReader();var it={next:function(){return r.read()},'return':function(v){try{r.releaseLock()}catch(e){}return Promise.resolve({done:true,value:v})}};it[Symbol.asyncIterator]=function(){return it};return it};
+ if(G.ReadableStream){var RP=G.ReadableStream.prototype;if(!RP[Symbol.asyncIterator])try{Object.defineProperty(RP,Symbol.asyncIterator,{value:rsVals,configurable:true,writable:true})}catch(e){RP[Symbol.asyncIterator]=rsVals}def(RP,'values',rsVals)}
+ var SP=Set.prototype,keysOf=function(o){return o instanceof Set||o instanceof Map?Array.from(o.keys()):Array.from(o.keys())};
+ def(SP,'union',function(o){var r=new Set(this);keysOf(o).forEach(function(k){r.add(k)});return r});
+ def(SP,'intersection',function(o){var r=new Set();this.forEach(function(k){if(o.has(k))r.add(k)});return r});
+ def(SP,'difference',function(o){var r=new Set();this.forEach(function(k){if(!o.has(k))r.add(k)});return r});
+ def(SP,'symmetricDifference',function(o){var r=new Set(this),me=this;keysOf(o).forEach(function(k){if(me.has(k))r.delete(k);else r.add(k)});return r});
+ def(SP,'isSubsetOf',function(o){var ok=true;this.forEach(function(k){if(!o.has(k))ok=false});return ok});
+ def(SP,'isSupersetOf',function(o){var me=this;return keysOf(o).every(function(k){return me.has(k)})});
+ def(SP,'isDisjointFrom',function(o){var ok=true;this.forEach(function(k){if(o.has(k))ok=false});return ok});
+ var B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+ def(Uint8Array.prototype,'toBase64',function(o){var s='';for(var i=0;i<this.length;i+=0x8000)s+=String.fromCharCode.apply(null,this.subarray(i,i+0x8000));s=btoa(s);if(o&&o.alphabet==='base64url')s=s.replace(/\+/g,'-').replace(/\//g,'_');if(o&&o.omitPadding)s=s.replace(/=+$/,'');return s});
+ def(Uint8Array,'fromBase64',function(s,o){s=String(s).replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u});
+ def(Uint8Array.prototype,'toHex',function(){var s='';for(var i=0;i<this.length;i++)s+=(this[i]<16?'0':'')+this[i].toString(16);return s});
+ def(Uint8Array,'fromHex',function(s){var u=new Uint8Array(s.length>>1);for(var i=0;i<u.length;i++)u[i]=parseInt(s.substr(i*2,2),16);return u});
+ def(Math,'sumPrecise',function(it){var s=0,c=0;for(var x of it){var t=s+x;c+=Math.abs(s)>=Math.abs(x)?(s-t)+x:(x-t)+s;s=t}return s+c});
+ def(Promise,'try',function(f){var a=Array.prototype.slice.call(arguments,1);return new Promise(function(res){res(f.apply(undefined,a))})});
+ var TA=Object.getPrototypeOf(Int8Array.prototype);
+ def(TA,'findLast',Array.prototype.findLast);def(TA,'findLastIndex',Array.prototype.findLastIndex);
+ def(Array.prototype,'toSorted',function(f){return this.slice().sort(f)});def(Array.prototype,'toReversed',function(){return this.slice().reverse()});
+ def(Array.prototype,'with',function(i,v){var r=this.slice();r[i<0?r.length+i:i]=v;return r});
+ def(TA,'toSorted',function(f){return this.slice().sort(f)});def(TA,'toReversed',function(){return this.slice().reverse()});
+ var grp=function(it,f,mk){var r=mk(),i=0;for(var x of it){var k=f(x,i++);if(r instanceof Map){if(!r.has(k))r.set(k,[]);r.get(k).push(x)}else{(r[k]=r[k]||[]).push(x)}}return r};
+ def(Map,'groupBy',function(it,f){return grp(it,f,function(){return new Map()})});def(Object,'groupBy',function(it,f){return grp(it,f,function(){return Object.create(null)})});
+ def(String.prototype,'isWellFormed',function(){return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(this)});
+ // iterator helpers: arr.values().map(...) and friends
+ var IP=Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));
+ var wrapGen=function(gen){return function(){var src=this,a=arguments;return gen.apply(null,[src].concat(Array.prototype.slice.call(a)))}};
+ var mkIt=function(nextFn){var it=Object.create(IP);it.next=nextFn;return it};
+ def(IP,'map',function(f){var s=this,i=0;return mkIt(function(){var n=s.next();return n.done?n:{done:false,value:f(n.value,i++)}})});
+ def(IP,'filter',function(f){var s=this,i=0;return mkIt(function(){for(;;){var n=s.next();if(n.done||f(n.value,i++))return n}})});
+ def(IP,'take',function(k){var s=this,i=0;return mkIt(function(){if(i++>=k){if(s['return'])s['return']();return{done:true,value:undefined}}return s.next()})});
+ def(IP,'drop',function(k){var s=this,d=false;return mkIt(function(){if(!d){d=true;for(var j=0;j<k;j++){var n=s.next();if(n.done)return n}}return s.next()})});
+ def(IP,'flatMap',function(f){var s=this,inner=null,i=0;return mkIt(function(){for(;;){if(inner){var m=inner.next();if(!m.done)return m;inner=null}var n=s.next();if(n.done)return n;inner=f(n.value,i++)[Symbol.iterator]()}})});
+ def(IP,'toArray',function(){var r=[],n;while(!(n=this.next()).done)r.push(n.value);return r});
+ def(IP,'forEach',function(f){var n,i=0;while(!(n=this.next()).done)f(n.value,i++)});
+ def(IP,'some',function(f){var n,i=0;while(!(n=this.next()).done)if(f(n.value,i++))return true;return false});
+ def(IP,'every',function(f){var n,i=0;while(!(n=this.next()).done)if(!f(n.value,i++))return false;return true});
+ def(IP,'find',function(f){var n,i=0;while(!(n=this.next()).done)if(f(n.value,i++))return n.value});
+ def(IP,'reduce',function(f,acc){var n,i=0,has=arguments.length>1;while(!(n=this.next()).done){if(!has){acc=n.value;has=true}else acc=f(acc,n.value,i);i++}return acc});
+ if(!G.Iterator){G.Iterator=function(){};G.Iterator.prototype=IP}
+ if(!G.Iterator.from)G.Iterator.from=function(o){var it=o[Symbol.iterator]?o[Symbol.iterator]():o;if(Object.getPrototypeOf(it)===IP||IP.isPrototypeOf(it))return it;return mkIt(function(){return it.next()})};
  var CP=G.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;
  if(CP&&!CP.getTransform){
   var T=function(x){if(!x.__t)x.__t={m:new DOMMatrix(),s:[]};return x.__t};
@@ -1228,7 +1275,7 @@ function loadPdfjs(){
 // reading a file the old way works on every browser
 function readAB(b){return new Promise((res,rej)=>{if(b.arrayBuffer){b.arrayBuffer().then(res,()=>fr());return}fr();function fr(){const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(b)}})}
 async function isPdf(f){try{const h=new Uint8Array(await readAB(f.slice(0,5)));return String.fromCharCode.apply(null,h)==='%PDF-'}catch(e){return f.type==='application/pdf'||/\.pdf$/i.test(f.name||'')}}
-const AVIX_BUILD='31-12-2026 14:30';
+const AVIX_BUILD='31-12-2026 14:45';
 function brVer(){const m=navigator.userAgent.match(/(Edg|Edge|OPR|Chrome|Firefox|Version)\/(\d+)/);return m?(m[1]==='Edg'?'Edge':m[1])+' '+m[2]:'?'}
 function pdfErr(e){const n=String(e&&e.name||'');return n==='PasswordException'?'الملف ده عليه باسورد، ما قدرتش أفتحه.':n==='InvalidPDFException'?'الملف ده مش PDF سليم، أو متبوّظ.':'ما قدرتش أفتح الملف ده. ('+String(e&&e.message||e).slice(0,90)+') [إصدار '+AVIX_BUILD+' · '+brVer()+']'}
 
